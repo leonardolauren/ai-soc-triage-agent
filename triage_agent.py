@@ -4,6 +4,34 @@ from dotenv import load_dotenv
 import requests
 import rich
 
+
+def check_ip_reputation(ip, api_key):
+    
+    #note: a part of this function was taken from the AbuseIPDB API documentation and modified to fit the needs of this project
+    # Defining the api-endpoint
+    url = 'https://api.abuseipdb.com/api/v2/check'
+
+    querystring = {
+    'ipAddress': ip,
+    'maxAgeInDays': '90'
+    }
+
+    headers = {
+    'Accept': 'application/json',
+    'Key': api_key
+    }
+
+    response = requests.request(method='GET', url=url, headers=headers, params=querystring)
+    response.raise_for_status()  # Raise an exception for HTTP errors
+    api_reply = response.json()
+    inner = api_reply["data"] # handling the nested dictionary returned by the API
+    return {
+        "score": inner["abuseConfidenceScore"],
+        "country": inner["countryCode"],
+        "isp": inner["isp"],
+        "reports": inner["totalReports"]
+    }
+
 def main():
 
     #load variables from .env file
@@ -32,6 +60,11 @@ def main():
                     blocked_ips[source_ip] = set()
                 blocked_ips[source_ip].add(dst_port)
 
+    #check the reputation of blocked IPs using the AbuseIPDB API and print the results
+    for ip, ports in blocked_ips.items():
+        check_result = check_ip_reputation(ip, abuseip_api_key)
+        print(ip, check_result["score"], check_result["country"], check_result["isp"], check_result["reports"], ports)
+        
 if __name__ == "__main__":
     main()
     
