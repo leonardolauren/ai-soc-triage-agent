@@ -1,14 +1,14 @@
 import os
-import sys
 from dotenv import load_dotenv
 import requests
 import rich
+from google import genai
 
 
 def check_ip_reputation(ip, api_key):
     
     #note: a part of this function was taken from the AbuseIPDB API documentation and modified to fit the needs of this project
-    # Defining the api-endpoint
+    #Defining the api-endpoint
     url = 'https://api.abuseipdb.com/api/v2/check'
 
     querystring = {
@@ -22,15 +22,33 @@ def check_ip_reputation(ip, api_key):
     }
 
     response = requests.request(method='GET', url=url, headers=headers, params=querystring)
-    response.raise_for_status()  # Raise an exception for HTTP errors
+    response.raise_for_status()  #Raise an exception for HTTP errors
     api_reply = response.json()
-    inner = api_reply["data"] # handling the nested dictionary returned by the API
+    inner = api_reply["data"] #handling the nested dictionary returned by the API
     return {
         "score": inner["abuseConfidenceScore"],
         "country": inner["countryCode"],
         "isp": inner["isp"],
         "reports": inner["totalReports"]
     }
+
+
+def analyze_threat(ip, ports, intel, api):
+
+    client = genai.Client(api_key=api)
+    interaction = client.interactions.create(
+        model="gemini-3.5-flash-lite",
+        input = f"""act as a Tier-1 SOC Analyst and return the severity
+        (low/medium/high/critical), return the MITRE ATT&CK Mapping: 
+        Likely tactic and technique ID, assessment:
+        2-3 sentences on what the attacker is trying to do and remediation:
+        2-3 next steps for the firewall/SOC Team. All that given 
+        the ip:{ip}, ports:{ports}, intel:{intel}"""
+
+    )
+    return interaction.output_text
+
+
 
 def main():
 
@@ -63,8 +81,7 @@ def main():
     #check the reputation of blocked IPs using the AbuseIPDB API and print the results
     for ip, ports in blocked_ips.items():
         check_result = check_ip_reputation(ip, abuseip_api_key)
-        print(ip, check_result["score"], check_result["country"], check_result["isp"], check_result["reports"], ports)
+        print(analyze_threat(ip, ports, check_result, gemini_api_key))
         
 if __name__ == "__main__":
     main()
-    
